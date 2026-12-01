@@ -155,7 +155,8 @@ header h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap}
  header .mock,header .btn-lbl{display:none}
  header h1{font-size:16px}
  .search.open input{width:140px}
- .search.open~#btnAdd,.search.open~#btnSet{display:none}
+ .search.open~#btnAdd,.search.open~#btnSet,.search.open~#btnSheet{display:none}
+ .sheet-link{width:30px;height:30px;font-size:16px}
  #btnAdd{padding:6px 10px}
  .topics{position:sticky;top:49px;z-index:5}
  .topics{flex-wrap:nowrap;overflow-x:auto;gap:2px;padding:8px 8px 6px;scrollbar-width:none}
@@ -182,6 +183,9 @@ header h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+/* 구글시트 바로가기 (일해용!과 같은 초록) */
+.sheet-link{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;border:1px solid #97C459;background:#EAF3DE;color:#3B6D11;font-size:18px;text-decoration:none;flex:none}
+.sheet-link:hover{background:#C0DD97}
 /* 저장 상태 · 불러오기 */
 .sync{font-size:11.5px;color:var(--fg-3);white-space:nowrap;display:inline-flex;gap:4px;align-items:center}
 .sync.busy{color:var(--accent)}
