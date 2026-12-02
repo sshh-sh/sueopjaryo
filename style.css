@@ -208,3 +208,12 @@ header h1{font-size:36px;font-weight:500;line-height:1.2}
 @media (max-width:768px){header{padding:8px 12px}header h1{font-size:22px}header .logo{width:40px;height:40px}}
 @media (max-width:640px){header{gap:6px;padding:6px 8px}header h1{font-size:16px;white-space:nowrap}header .logo{width:34px;height:34px}#btnSet,#btnSearch,.sheet-link{width:30px;height:30px;font-size:16px}.topics{top:48px}}
 @media (max-width:340px){header .logo{display:none}header h1{font-size:14px}}
+
+/* 관련 단원 고르기 (자료 추가·수정 창) */
+.rel-chip{display:flex;align-items:center;gap:6px;background:var(--accent-bg);color:var(--accent-fg);border-radius:8px;padding:5px 6px 5px 10px;margin-bottom:5px;font-size:13px}
+.rel-chip b{font-weight:500}
+.rel-chip button{margin-left:auto;padding:2px 6px;color:inherit}
+.rel-pick{border:1px dashed var(--line-2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.rel-row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px}
+.rel-row select{font-size:13px;padding:5px 8px}
+@media (max-width:640px){.rel-row{grid-template-columns:96px minmax(0,1fr)}}

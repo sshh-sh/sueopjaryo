@@ -214,6 +214,7 @@ function route_(p) {
     case 'fillDur': return withLock_(function () { return fillDur_(p.ver, +p.max || 15); });
     case 'meta': return { ok: true, meta: meta_(p.url) };
     case 'rel': return { ok: true, rel: relFor_(p.item || {}) };
+    case 'units': return { ok: true, units: unitList_() };
     case 'usage': return withLock_(function () { setUsage_(p.url, p.title, p.cls, !!p.on); return { ok: true, usage: readUsage_() }; });
     case 'settings': return withLock_(function () { saveSettings_(p.settings || {}); return { ok: true, settings: readSettings_() }; });
     default: throw new Error('알 수 없는 요청: ' + p.action);
@@ -359,6 +360,23 @@ function units_() {
     var g = u.grades.sort(); u.label = (g.length >= 3 && g[g.length - 1] - g[0] === g.length - 1 ? g[0] + '~' + g[g.length - 1] : g.join('·')) + u.subj + ' ' + u.name;
   });
   return list;
+}
+/* 관련 단원 고르기용: 진도표 B(과목)·F(단원)·G(학습주제)를 나온 순서대로. 과목이 늘면 자동으로 늘어남
+   [{subj:'6과학', units:[{name:'전기의 이용', topics:['…']}]}] */
+function unitList_() {
+  var sh = byGid_(SYL_GID), n = sh.getLastRow(); if (n < 2) return [];
+  var v = sh.getRange(2, 1, n - 1, 7).getDisplayValues(), out = [], bySubj = {};
+  v.forEach(function (r) {
+    var subj = String(r[1]).trim(), unit = String(r[5]).split('\n')[0].trim();
+    if (!subj || !unit) return;
+    var name = unit.replace(/^\d+\.\s*/, '').replace(/\(개정[^)]*\)/, '').replace(/\s+/g, ' ').trim();
+    var tp = String(r[6]).split('\n')[0].trim().replace(/^\d+\.\s*/, '').replace(/\s*\(\d\/\d\)\s*$/, '');
+    var s = bySubj[subj]; if (!s) { s = bySubj[subj] = { subj: subj, units: [], _u: {} }; out.push(s); }
+    var u = s._u[name]; if (!u) { u = s._u[name] = { name: name, topics: [] }; s.units.push(u); }
+    if (tp && u.topics.indexOf(tp) < 0) u.topics.push(tp);
+  });
+  out.forEach(function (s) { delete s._u; });
+  return out;
 }
 function relFor_(item) {
   var text = [item.title, item.sub, item.memo].join(' '), mine = bigrams_(text);

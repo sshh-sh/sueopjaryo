@@ -1,5 +1,5 @@
 /* 수업자료용 앱 — 구글 시트(수업자료 탭)를 GAS로 읽고 씀. 공통 로직은 core.js(SJ) */
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 // 배포한 GAS 웹앱 주소. 내 컴퓨터(localhost)에서 열면 개발 서버(/api)를 씀
 const GAS_URL_DEPLOYED = 'https://script.google.com/macros/s/AKfycbySBH8aDiXdqy3tE4_r4kr8QqqcerIyXXDa4n3_Z5BCJZ8uaT-5_A4sFhxThxiFkyg/exec';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -320,8 +320,14 @@ function openEditor(editId, preset) {
    <div class="row"><div class="grow"><select id="fCat" aria-label="대주제"></select><input id="fCatNew" placeholder="새 대주제 이름" aria-label="새 대주제 이름" hidden style="margin-top:6px"></div>
      <div class="grow"><select id="fSub" aria-label="소주제"></select><input id="fSubNew" placeholder="새 소주제 이름" aria-label="새 소주제 이름" hidden style="margin-top:6px"></div></div></div>
   <div><label class="lb" for="fMemo">메모 (선택)</label><textarea id="fMemo" placeholder="예: 도입용, 앞 2분만">${esc(it ? it.memo : '')}</textarea></div>
-  ${it ? `<div><label class="lb" for="fRel">관련 단원 <span class="hint">· 한 줄에 하나 (예: 6과학 전기의 이용 · 전자석의 성질이 궁금해!)</span></label><textarea id="fRel" class="rel-edit">${esc(it.rel)}</textarea><button class="sb" id="fRelBtn" style="margin-top:6px"><i class="ti ti-refresh" aria-hidden="true"></i>진도표에서 다시 찾기</button></div>`
-      : '<div class="hint"><i class="ti ti-book-2" aria-hidden="true"></i> 관련 단원은 저장하면 진도표를 보고 자동으로 찾아요</div>'}
+  <div><span class="lb">관련 단원 <span class="hint">· 여러 개 붙일 수 있어요${it ? '' : '. 아무것도 안 붙이면 저장할 때 자동으로 찾아요'}</span></span>
+   <div id="fRelChips"></div>
+   <div class="rel-pick">
+    <div class="lb" style="margin:0"><i class="ti ti-list-search" aria-hidden="true"></i> 진도표에서 고르기</div>
+    <div class="rel-row"><select id="fRelSubj" aria-label="과목"><option>불러오는 중…</option></select><select id="fRelUnit" aria-label="단원"></select></div>
+    <div class="rel-row"><span></span><select id="fRelTopic" aria-label="학습주제"></select></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sb" id="fRelAdd"><i class="ti ti-plus" aria-hidden="true"></i>붙이기</button><button class="sb" id="fRelBtn"><i class="ti ti-sparkles" aria-hidden="true"></i>자동으로 찾기</button></div>
+   </div></div>
   <div class="foot">${it ? '' : '<button id="fInbox">미분류로 저장</button>'}<button class="primary" id="fSave">저장</button></div>`);
   let metaT, lastMetaUrl = '';
   const firstUrl = () => (SJ.links($('#fUrl').value)[0] || {}).url || '';
@@ -358,9 +364,28 @@ function openEditor(editId, preset) {
   $('#fSub').addEventListener('change', () => { const n = $('#fSub').value === NEW; $('#fSubNew').hidden = !n; if (n) $('#fSubNew').focus(); });
   ['fUrl', 'fTitle', 'fMemo'].forEach(i => $('#' + i).addEventListener('input', upd)); upd();
   $('#fAi').addEventListener('click', e => { const p = e.target.closest('[data-pick]'); if (!p) return; fillCat(p.dataset.pick); $('#fCatNew').hidden = true; fillSub(p.dataset.picks); upd(); });
-  if ($('#fRelBtn')) $('#fRelBtn').onclick = async () => {
+  // 관련 단원: 붙인 것(칩) + 진도표에서 과목→단원→학습주제 고르기
+  let relList = it ? parseRel(it.rel).map(r => r.u + (r.t ? ' · ' + r.t : '')) : [];
+  const drawRel = () => {
+    $('#fRelChips').innerHTML = relList.length ? relList.map((r, i) => { const x = parseRel(r)[0]; return `<div class="rel-chip"><i class="ti ti-book-2" aria-hidden="true"></i><span><b>${esc(x.u)}</b>${x.t ? ' · ' + esc(x.t) : ''}</span><button class="ghost" data-rel-del="${i}" aria-label="빼기"><i class="ti ti-x" aria-hidden="true"></i></button></div>`; }).join('')
+      : '<div class="hint" style="padding:2px 0 6px">아직 붙인 단원이 없어요</div>';
+  };
+  const addRel = v => { v = v.trim(); if (v && !relList.includes(v)) relList.push(v); drawRel(); };
+  $('#fRelChips').addEventListener('click', e => { const b = e.target.closest('[data-rel-del]'); if (!b) return; relList.splice(+b.dataset.relDel, 1); drawRel(); });
+  drawRel();
+  loadUnits().then(units => {
+    if (!$('#fRelSubj')) return;
+    if (!units.length) { $('#fRelSubj').innerHTML = '<option>진도표를 불러오지 못했어요</option>'; return; }
+    const fillUnit = () => { const s = units.find(x => x.subj === $('#fRelSubj').value) || units[0]; $('#fRelUnit').innerHTML = s.units.map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join(''); fillTopic(); };
+    const fillTopic = () => { const s = units.find(x => x.subj === $('#fRelSubj').value) || units[0], u = s.units.find(x => x.name === $('#fRelUnit').value) || s.units[0];
+      $('#fRelTopic').innerHTML = '<option value="">(단원만 붙이기)</option>' + (u ? u.topics : []).map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join(''); };
+    $('#fRelSubj').innerHTML = units.map(s => `<option value="${esc(s.subj)}">${esc(s.subj)}</option>`).join('');
+    $('#fRelSubj').onchange = fillUnit; $('#fRelUnit').onchange = fillTopic; fillUnit();
+    $('#fRelAdd').onclick = () => addRel($('#fRelSubj').value + ' ' + $('#fRelUnit').value + ($('#fRelTopic').value ? ' · ' + $('#fRelTopic').value : ''));
+  });
+  $('#fRelBtn').onclick = async () => {
     $('#fRelBtn').disabled = true;
-    try { const j = await call({ action: 'rel', item: { title: $('#fTitle').value, sub: subVal(), memo: $('#fMemo').value } }); $('#fRel').value = j.rel || ''; if (!j.rel) toast('맞는 단원을 찾지 못했어요'); } catch (e) { toast(e.message); }
+    try { const j = await call({ action: 'rel', item: { title: $('#fTitle').value, sub: subVal(), memo: $('#fMemo').value } }); if (j.rel) j.rel.split('\n').forEach(addRel); else toast('맞는 단원을 찾지 못했어요'); } catch (e) { toast(e.message); }
     $('#fRelBtn').disabled = false;
   };
   const save = toInbox => {
@@ -370,12 +395,19 @@ function openEditor(editId, preset) {
     if (!toInbox && $('#fSub').value === NEW && !subVal()) return toast('새 소주제 이름을 적어 주세요');
     if (c === INBOX && !toInbox) return toast('"미분류"는 대주제 이름으로 쓸 수 없어요');
     const item = { title: $('#fTitle').value.trim(), url, memo: $('#fMemo').value.trim(), cat: toInbox ? INBOX : c, sub: toInbox ? '' : subVal() };
-    if (it) { item.rel = $('#fRel').value.trim(); if (url !== it.url) item.dur = ''; op({ type: 'update', id: it.id, item }); }
-    else op({ type: 'add', autoRel: !toInbox, item });
+    item.rel = relList.join('\n');
+    if (it) { if (url !== it.url) item.dur = ''; op({ type: 'update', id: it.id, item }); }
+    else op({ type: 'add', autoRel: !toInbox && !relList.length, item });
     if (toInbox) { selInbox = true; } else { selInbox = false; selCat = item.cat; selSub = item.sub || null; }
     closeModal(); render(); toast(it ? '고쳤어요' : (toInbox ? '미분류에 넣었어요' : '추가했어요. 제목·영상 길이·관련 단원은 저장하면서 채워져요'));
   };
   $('#fSave').onclick = () => save(false); if ($('#fInbox')) $('#fInbox').onclick = () => save(true);
+}
+/* 진도표 과목·단원·학습주제 목록 (한 번 불러와서 계속 씀) */
+let unitsCache = null;
+function loadUnits() {
+  if (!unitsCache) unitsCache = call({ action: 'units' }).then(j => j.units || []).catch(() => { unitsCache = null; return []; });
+  return unitsCache;
 }
 function openQR(url) {
   openModal(`<h3>QR 만들기${X}</h3><div><label class="lb" for="qrUrl">링크 <span class="hint">(다른 링크로 바꿔도 돼요)</span></label><input id="qrUrl" value="${esc(url)}"></div><div id="qrbox"></div><div class="foot"><button id="qrSave"><i class="ti ti-download" aria-hidden="true"></i> 이미지 저장</button></div>`);
