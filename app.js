@@ -1,5 +1,5 @@
 /* 수업자료용 앱 — 구글 시트(수업자료 탭)를 GAS로 읽고 씀. 공통 로직은 core.js(SJ) */
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 // 배포한 GAS 웹앱 주소. 내 컴퓨터(localhost)에서 열면 개발 서버(/api)를 씀
 const GAS_URL_DEPLOYED = 'https://script.google.com/macros/s/AKfycbySBH8aDiXdqy3tE4_r4kr8QqqcerIyXXDa4n3_Z5BCJZ8uaT-5_A4sFhxThxiFkyg/exec';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -404,10 +404,39 @@ function openEditor(editId, preset) {
   $('#fSave').onclick = () => save(false); if ($('#fInbox')) $('#fInbox').onclick = () => save(true);
 }
 /* 진도표 과목·단원·학습주제 목록 (한 번 불러와서 계속 씀) */
+/* 진도표는 '링크가 있는 사람 보기'로 공유돼 있어서 GAS 없이 구글 시트에서 바로 읽음(JSONP). 실패하면 GAS units로 */
+const SHEET_ID = '15guvRV5h9kD1iTyoIjDbPaBDDe0OaiqNeV15ILx_3_E', SYL_GID = 2096007933;
 let unitsCache = null;
 function loadUnits() {
-  if (!unitsCache) unitsCache = call({ action: 'units' }).then(j => j.units || []).catch(() => { unitsCache = null; return []; });
+  if (!unitsCache) unitsCache = unitsFromSheet().catch(() => call({ action: 'units' }).then(j => j.units || []))
+    .then(u => { if (!u.length) unitsCache = null; return u; }).catch(() => { unitsCache = null; return []; });
   return unitsCache;
+}
+function unitsFromSheet() {
+  return new Promise((resolve, reject) => {
+    const cb = '__sjUnits' + Date.now(), s = document.createElement('script');
+    const done = () => { delete window[cb]; s.remove(); clearTimeout(t); };
+    const t = setTimeout(() => { done(); reject(new Error('timeout')); }, 10000);
+    window[cb] = res => {
+      done();
+      try {
+        const out = [], by = {};
+        (res.table.rows || []).forEach(r => {
+          const c = r.c || [], subj = String(c[0]?.v ?? '').trim(), unitRaw = String(c[1]?.v ?? '').split('\n')[0].trim();
+          if (!subj || !unitRaw || subj === '과목') return;
+          const name = unitRaw.replace(/^\d+\.\s*/, '').replace(/\(개정[^)]*\)/, '').replace(/\s+/g, ' ').trim();
+          const tp = String(c[2]?.v ?? '').split('\n')[0].trim().replace(/^\d+\.\s*/, '').replace(/\s*\(\d\/\d\)\s*$/, '');
+          let sj = by[subj]; if (!sj) { sj = by[subj] = { subj, units: [], _u: {} }; out.push(sj); }
+          let u = sj._u[name]; if (!u) { u = sj._u[name] = { name, topics: [] }; sj.units.push(u); }
+          if (tp && !u.topics.includes(tp)) u.topics.push(tp);
+        });
+        out.forEach(x => delete x._u); resolve(out);
+      } catch (e) { reject(e); }
+    };
+    s.onerror = () => { done(); reject(new Error('load')); };
+    s.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?gid=${SYL_GID}&tq=${encodeURIComponent('select B,F,G')}&tqx=responseHandler:${cb}`;
+    document.head.appendChild(s);
+  });
 }
 function openQR(url) {
   openModal(`<h3>QR 만들기${X}</h3><div><label class="lb" for="qrUrl">링크 <span class="hint">(다른 링크로 바꿔도 돼요)</span></label><input id="qrUrl" value="${esc(url)}"></div><div id="qrbox"></div><div class="foot"><button id="qrSave"><i class="ti ti-download" aria-hidden="true"></i> 이미지 저장</button></div>`);
