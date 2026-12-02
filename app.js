@@ -1,5 +1,5 @@
 /* 수업자료용 앱 — 구글 시트(수업자료 탭)를 GAS로 읽고 씀. 공통 로직은 core.js(SJ) */
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 // 배포한 GAS 웹앱 주소. 내 컴퓨터(localhost)에서 열면 개발 서버(/api)를 씀
 const GAS_URL_DEPLOYED = 'https://script.google.com/macros/s/AKfycbySBH8aDiXdqy3tE4_r4kr8QqqcerIyXXDa4n3_Z5BCJZ8uaT-5_A4sFhxThxiFkyg/exec';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -409,7 +409,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.id != null) {
     const id = +t.dataset.id;
     if (editing) { picked.has(id) ? picked.delete(id) : picked.add(id); renderCenter(); return; }
-    const o = e.target.closest('[data-open]'); if (o) openDetail(id, o.dataset.open === 'play');
+    const o = e.target.closest('[data-open]'); if (o) openDetail(id, false); // 창만 열고, 재생은 창 안의 ▶를 눌러야 시작
   }
 });
 document.addEventListener('keydown', e => {
