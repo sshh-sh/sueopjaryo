@@ -1,5 +1,5 @@
 /* 수업자료용 앱 — 구글 시트(수업자료 탭)를 GAS로 읽고 씀. 공통 로직은 core.js(SJ) */
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 // 배포한 GAS 웹앱 주소. 내 컴퓨터(localhost)에서 열면 개발 서버(/api)를 씀
 const GAS_URL_DEPLOYED = 'https://script.google.com/macros/s/AKfycbySBH8aDiXdqy3tE4_r4kr8QqqcerIyXXDa4n3_Z5BCJZ8uaT-5_A4sFhxThxiFkyg/exec';
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -316,8 +316,9 @@ function openEditor(editId, preset) {
   <div><label class="lb" for="fUrl">링크 <span class="hint">· 여러 개면 한 줄에 하나씩, 앞에 이름을 붙여도 돼요</span></label><textarea id="fUrl" rows="2" placeholder="https://youtu.be/... 붙여넣기">${esc(it ? it.url : (preset.url || ''))}</textarea></div>
   <div class="row"><div id="fThumb" style="width:150px;flex:none"></div><div class="grow"><label class="lb" for="fTitle">제목 <span class="hint" id="fTitleHint">· 비워 두면 링크에서 가져와요</span></label><input id="fTitle" value="${esc(it ? it.title : (preset.title || ''))}" placeholder="예: 7년의 기다림, 타이탄 아룸"></div></div>
   <div id="fDup"></div>
-  <div><span class="lb">주제 <span class="hint">· 추천을 누르거나 직접 고르세요. 새 이름을 적으면 새 주제가 생겨요</span></span><div class="chips" id="fAi" style="margin:6px 0 8px"></div>
-   <div class="row"><input id="fCat" class="grow" list="catList" placeholder="대주제" value="${esc(curCat)}" aria-label="대주제"><datalist id="catList">${catOrder().map(x => `<option value="${esc(x)}">`).join('')}</datalist><input id="fSub" class="grow" list="subList" placeholder="소주제 (선택)" value="${esc(it ? it.sub : (preset.sub ?? (!selInbox && selSub ? selSub : '')))}" aria-label="소주제"><datalist id="subList"></datalist></div></div>
+  <div><span class="lb">주제 <span class="hint">· 추천을 누르거나 목록에서 고르세요. 목록 맨 아래에서 새로 만들 수 있어요</span></span><div class="chips" id="fAi" style="margin:6px 0 8px"></div>
+   <div class="row"><div class="grow"><select id="fCat" aria-label="대주제"></select><input id="fCatNew" placeholder="새 대주제 이름" aria-label="새 대주제 이름" hidden style="margin-top:6px"></div>
+     <div class="grow"><select id="fSub" aria-label="소주제"></select><input id="fSubNew" placeholder="새 소주제 이름" aria-label="새 소주제 이름" hidden style="margin-top:6px"></div></div></div>
   <div><label class="lb" for="fMemo">메모 (선택)</label><textarea id="fMemo" placeholder="예: 도입용, 앞 2분만">${esc(it ? it.memo : '')}</textarea></div>
   ${it ? `<div><label class="lb" for="fRel">관련 단원 <span class="hint">· 한 줄에 하나 (예: 6과학 전기의 이용 · 전자석의 성질이 궁금해!)</span></label><textarea id="fRel" class="rel-edit">${esc(it.rel)}</textarea><button class="sb" id="fRelBtn" style="margin-top:6px"><i class="ti ti-refresh" aria-hidden="true"></i>진도표에서 다시 찾기</button></div>`
       : '<div class="hint"><i class="ti ti-book-2" aria-hidden="true"></i> 관련 단원은 저장하면 진도표를 보고 자동으로 찾아요</div>'}
@@ -331,7 +332,6 @@ function openEditor(editId, preset) {
     $('#fDup').innerHTML = dup ? `<div class="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> 이미 있는 자료예요: <b>${esc(dup.inbox ? '미분류' : lab({ c: dup.cat, s: dup.sub }))}</b> "${esc(titleOf(dup))}"</div>` : '';
     const sg = suggest($('#fTitle').value + ' ' + $('#fMemo').value);
     $('#fAi').innerHTML = sg.length ? sg.map((t, i) => `<span class="chip ${i === 0 ? 'ai' : ''}" role="button" tabindex="0" data-pick="${esc(t.c)}" data-picks="${esc(t.s)}">${i === 0 ? '<i class="ti ti-sparkles" aria-hidden="true"></i> ' : ''}${esc(lab(t))}</span>`).join('') : '<span class="hint">제목을 입력하면 알맞은 주제를 추천해요</span>';
-    $('#subList').innerHTML = subsOf($('#fCat').value.trim()).map(s => `<option value="${esc(s)}">`).join('');
     // 링크가 바뀌고 제목이 비어 있으면 제목 가져오기
     clearTimeout(metaT);
     if (u && u !== lastMetaUrl && !$('#fTitle').value.trim()) metaT = setTimeout(async () => {
@@ -340,19 +340,36 @@ function openEditor(editId, preset) {
       $('#fTitleHint').textContent = '· 비워 두면 링크에서 가져와요';
     }, 500);
   };
-  ['fUrl', 'fTitle', 'fMemo', 'fCat'].forEach(i => $('#' + i).addEventListener('input', upd)); upd();
-  $('#fAi').addEventListener('click', e => { const p = e.target.closest('[data-pick]'); if (!p) return; $('#fCat').value = p.dataset.pick; $('#fSub').value = p.dataset.picks; upd(); });
+  // 대주제·소주제: 목록에서 고르기(언제나 전체가 보임) + 맨 아래 "새로 만들기"
+  const NEW = '__new__';
+  const fillCat = c => {
+    $('#fCat').innerHTML = '<option value="">대주제 선택</option>' + catOrder().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('') + `<option value="${NEW}">+ 새 대주제 만들기…</option>`;
+    $('#fCat').value = c && catOrder().includes(c) ? c : '';
+  };
+  const fillSub = s => {
+    const subs = subsOf($('#fCat').value);
+    $('#fSub').innerHTML = '<option value="">소주제 없음</option>' + subs.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('') + `<option value="${NEW}">+ 새 소주제 만들기…</option>`;
+    $('#fSub').value = s && subs.includes(s) ? s : ''; $('#fSubNew').hidden = true;
+  };
+  const catVal = () => $('#fCat').value === NEW ? $('#fCatNew').value.trim() : $('#fCat').value;
+  const subVal = () => $('#fSub').value === NEW ? $('#fSubNew').value.trim() : $('#fSub').value;
+  fillCat(curCat); fillSub(it ? it.sub : (preset.sub ?? (!selInbox && selSub ? selSub : '')));
+  $('#fCat').addEventListener('change', () => { const n = $('#fCat').value === NEW; $('#fCatNew').hidden = !n; if (n) $('#fCatNew').focus(); fillSub(''); });
+  $('#fSub').addEventListener('change', () => { const n = $('#fSub').value === NEW; $('#fSubNew').hidden = !n; if (n) $('#fSubNew').focus(); });
+  ['fUrl', 'fTitle', 'fMemo'].forEach(i => $('#' + i).addEventListener('input', upd)); upd();
+  $('#fAi').addEventListener('click', e => { const p = e.target.closest('[data-pick]'); if (!p) return; fillCat(p.dataset.pick); $('#fCatNew').hidden = true; fillSub(p.dataset.picks); upd(); });
   if ($('#fRelBtn')) $('#fRelBtn').onclick = async () => {
     $('#fRelBtn').disabled = true;
-    try { const j = await call({ action: 'rel', item: { title: $('#fTitle').value, sub: $('#fSub').value, memo: $('#fMemo').value } }); $('#fRel').value = j.rel || ''; if (!j.rel) toast('맞는 단원을 찾지 못했어요'); } catch (e) { toast(e.message); }
+    try { const j = await call({ action: 'rel', item: { title: $('#fTitle').value, sub: subVal(), memo: $('#fMemo').value } }); $('#fRel').value = j.rel || ''; if (!j.rel) toast('맞는 단원을 찾지 못했어요'); } catch (e) { toast(e.message); }
     $('#fRelBtn').disabled = false;
   };
   const save = toInbox => {
     const url = $('#fUrl').value.trim(); if (!url) return toast('링크를 넣어 주세요');
-    const c = $('#fCat').value.trim();
-    if (!toInbox && !c) return toast('대주제를 골라 주세요');
+    const c = catVal();
+    if (!toInbox && !c) return toast($('#fCat').value === NEW ? '새 대주제 이름을 적어 주세요' : '대주제를 골라 주세요');
+    if (!toInbox && $('#fSub').value === NEW && !subVal()) return toast('새 소주제 이름을 적어 주세요');
     if (c === INBOX && !toInbox) return toast('"미분류"는 대주제 이름으로 쓸 수 없어요');
-    const item = { title: $('#fTitle').value.trim(), url, memo: $('#fMemo').value.trim(), cat: toInbox ? INBOX : c, sub: toInbox ? '' : $('#fSub').value.trim() };
+    const item = { title: $('#fTitle').value.trim(), url, memo: $('#fMemo').value.trim(), cat: toInbox ? INBOX : c, sub: toInbox ? '' : subVal() };
     if (it) { item.rel = $('#fRel').value.trim(); if (url !== it.url) item.dur = ''; op({ type: 'update', id: it.id, item }); }
     else op({ type: 'add', autoRel: !toInbox, item });
     if (toInbox) { selInbox = true; } else { selInbox = false; selCat = item.cat; selSub = item.sub || null; }
